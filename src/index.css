@@ -1,0 +1,190 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  
+  --color-primary-50: #f5f3ff;
+  --color-primary-100: #ede9fe;
+  --color-primary-500: #6366f1;
+  --color-primary-600: #4f46e5;
+  --color-primary-700: #4338ca;
+  
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+}
+
+/* Custom UI Polish rules for Clean Minimalism */
+body {
+  font-family: var(--font-sans);
+  background-color: #F8FAFC;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Elegant scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e1;
+}
+
+/* Smooth content transitions */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==========================================
+   Dark Theme Overrides for StudyBuddy Pro
+   ========================================== */
+.dark, .dark body {
+  background-color: #090d16 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Base scrollbars in dark mode */
+.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Background Overrides */
+.dark .bg-white {
+  background-color: #111625 !important;
+}
+.dark .bg-slate-50 {
+  background-color: #090d16 !important;
+}
+.dark .bg-slate-100 {
+  background-color: #171f32 !important;
+}
+.dark .bg-slate-100\/50 {
+  background-color: #121827 !important;
+}
+.dark .bg-slate-50\/50 {
+  background-color: #121827 !important;
+}
+.dark .bg-slate-200 {
+  background-color: #242f46 !important;
+}
+.dark .hover\:bg-slate-50:hover {
+  background-color: #171f32 !important;
+}
+.dark .hover\:bg-slate-100:hover {
+  background-color: #171f32 !important;
+}
+
+/* Hex Background Overrides */
+.dark .bg-\[\#FFFFFF\] {
+  background-color: #090d16 !important;
+}
+.dark .bg-\[\#FDFDFF\] {
+  background-color: #0b101f !important;
+}
+.dark .bg-\[\#F8FAFC\] {
+  background-color: #090d16 !important;
+}
+.dark #auth-screen-frame {
+  background-color: #090d16 !important;
+}
+
+/* Indigo Tint Overrides (Muted Alerts / Highlights) */
+.dark .bg-indigo-50,
+.dark .bg-indigo-50\/40,
+.dark .bg-indigo-50\/50,
+.dark .bg-indigo-100 {
+  background-color: #1a1a3a !important;
+}
+.dark .border-indigo-100,
+.dark .border-indigo-200,
+.dark .border-indigo-200\/50,
+.dark .hover\:border-indigo-100:hover {
+  border-color: #2e2c5e !important;
+}
+.dark .text-indigo-950,
+.dark .text-indigo-900,
+.dark .text-indigo-800 {
+  color: #e0e7ff !important;
+}
+.dark .text-indigo-600 {
+  color: #818cf8 !important;
+}
+
+/* Border Overrides */
+.dark .border-slate-50,
+.dark .border-slate-100,
+.dark .border-slate-150,
+.dark .border-slate-200,
+.dark .border-slate-200\/40 {
+  border-color: #1d2638 !important;
+}
+
+/* Text Overrides */
+.dark .text-slate-900,
+.dark .text-slate-950,
+.dark .text-slate-800,
+.dark .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+.dark .text-slate-500,
+.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+.dark .hover\:text-slate-800:hover {
+  color: #ffffff !important;
+}
+
+/* Special Inputs & Buttons inside Forms */
+.dark input, 
+.dark textarea, 
+.dark select {
+  background-color: #171f32 !important;
+  border-color: #242f46 !important;
+  color: #f1f5f9 !important;
+}
+.dark input:focus, 
+.dark textarea:focus, 
+.dark select:focus {
+  border-color: #6366f1 !important;
+  background-color: #1a2337 !important;
+}
+
+/* Header dynamic blurring */
+.dark header.bg-white\/95 {
+  background-color: rgba(17, 22, 37, 0.9) !important;
+}
+
+/* Quick Theme Selector styles inside Header */
+.dark #header-theme-selector {
+  background-color: #171f32 !important;
+  border-color: #242f46 !important;
+}
+
+/* Progress charts & D3/Recharts labels color tweak if needed */
+.dark .recharts-text {
+  fill: #94a3b8 !important;
+}
+
+

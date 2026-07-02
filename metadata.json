@@ -1,0 +1,6 @@
+{
+  "name": "AI Study Buddy",
+  "description": "Personalized study plans, concept simplified explanations, smart quiz generation from notes, comprehensive progress tracking, and goal-revision center with AI countdown pacing.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,793 @@
+import React, { useState, useRef } from "react";
+import { 
+  Upload, 
+  FileText, 
+  CheckCircle, 
+  X, 
+  Copy, 
+  Sparkles, 
+  BookOpen, 
+  Check, 
+  AlertCircle,
+  Compass,
+  FileDown,
+  Calendar,
+  ListChecks,
+  Code
+} from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+
+interface AnalyzedDoc {
+  shortSummary: string;
+  detailedSummary: string;
+  bulletPoints: string[];
+  keyConcepts: Array<{ concept: string; description: string }>;
+  importantDates: Array<{ date: string; event: string }>;
+  importantFormulas: Array<{ formula: string; explanation: string }>;
+  importantDefinitions: Array<{ term: string; definition: string }>;
+}
+
+interface DocumentAnalyzerProps {
+  onLogStudyTime?: (minutes: number) => void;
+}
+
+export default function DocumentAnalyzer({ onLogStudyTime }: DocumentAnalyzerProps) {
+  const [dragActive, setDragActive] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [customPrompt, setCustomPrompt] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<AnalyzedDoc | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<"short" | "detailed" | "bullets" | "concepts" | "dates" | "formulas" | "definitions">("short");
+  
+  // Interactive flashcard quiz state
+  const [revealedDefinitions, setRevealedDefinitions] = useState<Record<number, boolean>>({});
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      validateAndSetFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      validateAndSetFile(e.target.files[0]);
+    }
+  };
+
+  const validateAndSetFile = (uploadedFile: File) => {
+    setError(null);
+    const validExtensions = [
+      "pdf", "docx", "pptx", "ppt", "txt", "jpg", "jpeg", "png", "webp"
+    ];
+    const extension = uploadedFile.name.split(".").pop()?.toLowerCase();
+    
+    if (!extension || !validExtensions.includes(extension)) {
+      setError("Unsupported file format. Please upload a PDF, DOCX, PPT, TXT, or Image.");
+      return;
+    }
+
+    // 20MB limit
+    if (uploadedFile.size > 20 * 1024 * 1024) {
+      setError("File is too large. Maximum size is 20MB.");
+      return;
+    }
+
+    setFile(uploadedFile);
+  };
+
+  const removeFile = () => {
+    setFile(null);
+    setError(null);
+    setResult(null);
+  };
+
+  const fileToBase64 = (f: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(f);
+      reader.onload = () => {
+        const resultStr = reader.result as string;
+        const base64 = resultStr.split(",")[1];
+        resolve(base64);
+      };
+      reader.onerror = (err) => reject(err);
+    });
+  };
+
+  const handleAnalyze = async () => {
+    if (!file) return;
+
+    setLoading(true);
+    setError(null);
+    setResult(null);
+
+    try {
+      const base64 = await fileToBase64(file);
+      const payload = {
+        fileName: file.name,
+        mimeType: file.type || "application/octet-stream",
+        base64Data: base64,
+        customPrompt
+      };
+
+      const response = await fetch("/api/analyze-document", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error("Analysis failed. The Gemini server might be experiencing heavy load.");
+      }
+
+      const data = await response.json();
+      setResult(data);
+      setActiveSubTab("short");
+      setRevealedDefinitions({});
+
+      // Log 5 study minutes
+      if (onLogStudyTime) {
+        onLogStudyTime(5);
+      }
+
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || "Failed to analyze document. Please check your network connection.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleFlashcard = (index: number) => {
+    setRevealedDefinitions((prev) => ({
+      ...prev,
+      [index]: !prev[index]
+    }));
+  };
+
+  const handleDownload = () => {
+    if (!result) return;
+    
+    let content = `==================================================
+STUDY SUMMARY & COMPREHENSIVE REVISION SHEET
+Generated by Study Buddy Multimodal AI
+File: ${file?.name || "Document"}
+==================================================\n\n`;
+
+    content += `## 1. SHORT SUMMARY\n${result.shortSummary}\n\n`;
+    content += `## 2. DETAILED SUMMARY\n${result.detailedSummary}\n\n`;
+    
+    content += `## 3. BULLET POINTS / KEY TAKEAWAYS\n`;
+    if (result.bulletPoints && result.bulletPoints.length > 0) {
+      result.bulletPoints.forEach((bp, i) => {
+        content += `- ${bp}\n`;
+      });
+    } else {
+      content += `None mentioned.\n`;
+    }
+    content += `\n`;
+
+    content += `## 4. KEY CONCEPTS\n`;
+    if (result.keyConcepts && result.keyConcepts.length > 0) {
+      result.keyConcepts.forEach((item, i) => {
+        content += `[${i + 1}] ${item.concept}\n   ${item.description}\n\n`;
+      });
+    } else {
+      content += `None detected.\n`;
+    }
+    content += `\n`;
+
+    content += `## 5. IMPORTANT DATES\n`;
+    if (result.importantDates && result.importantDates.length > 0) {
+      result.importantDates.forEach((item, i) => {
+        content += `- ${item.date}: ${item.event}\n`;
+      });
+    } else {
+      content += `No chronological timelines or dates detected.\n`;
+    }
+    content += `\n`;
+
+    content += `## 6. IMPORTANT FORMULAS\n`;
+    if (result.importantFormulas && result.importantFormulas.length > 0) {
+      result.importantFormulas.forEach((item, i) => {
+        content += `Equation: ${item.formula}\nExplanation: ${item.explanation}\n\n`;
+      });
+    } else {
+      content += `No technical formulas detected.\n`;
+    }
+    content += `\n`;
+
+    content += `## 7. IMPORTANT DEFINITIONS\n`;
+    if (result.importantDefinitions && result.importantDefinitions.length > 0) {
+      result.importantDefinitions.forEach((item, i) => {
+        content += `- ${item.term}: ${item.definition}\n`;
+      });
+    } else {
+      content += `No vocabulary terms defined.\n`;
+    }
+
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${file?.name.split(".")[0] || "study"}_summary.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6 text-left" id="document-analyzer-panel">
+      
+      {/* Introduction Header */}
+      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-widest font-mono block">
+            MULTIMODAL DOCUMENT INTELLIGENCE
+          </span>
+          <h1 className="text-lg font-black text-slate-900 tracking-tight mt-1">
+            Smart Resource Document Analyzer
+          </h1>
+          <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
+            Drag and upload study resources (PDF, DOCX, PPT, TXT, Images, or Handwritten Study Notes). 
+            Our Gemini AI extracts full text, clarifies formulas, indexes definitions, and builds structured study summaries.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 bg-indigo-50/50 p-2 px-3 rounded-2xl border border-indigo-100/30 shrink-0">
+          <Sparkles className="w-4 h-4 text-indigo-500 animate-pulse" />
+          <span className="text-[11px] font-bold text-slate-700">Multimodal OCR Enabled</span>
+        </div>
+      </div>
+
+      {/* Main Grid: Upload on left/top, analysis result on right/bottom */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        
+        {/* Left column: Controls & Upload (5 cols) */}
+        <div className="xl:col-span-5 space-y-6">
+          <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-xs space-y-5">
+            <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-widest font-mono block">
+              1. UPLOAD SOURCE FILE
+            </span>
+
+            {/* Drag & Drop Frame */}
+            {!file ? (
+              <div
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center gap-3.5 cursor-pointer transition-all ${
+                  dragActive 
+                    ? "border-indigo-500 bg-indigo-50/30" 
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  onChange={handleFileInput}
+                  className="hidden"
+                  accept=".pdf,.docx,.pptx,.ppt,.txt,.jpg,.jpeg,.png,.webp"
+                />
+                
+                <div className="p-3 bg-slate-50 border border-slate-100 rounded-2xl text-slate-500">
+                  <Upload className="w-6 h-6 text-slate-400" />
+                </div>
+
+                <div className="text-center space-y-1">
+                  <p className="text-xs font-black text-slate-800">Drag & drop your file here</p>
+                  <p className="text-[10px] text-slate-400">or click to browse local storage</p>
+                </div>
+
+                <div className="text-center pt-2">
+                  <span className="text-[9px] text-slate-400 bg-slate-100 px-2 py-1 rounded-md font-mono">
+                    PDF, DOCX, PPT, TXT, PNG, JPG (Max 20MB)
+                  </span>
+                </div>
+              </div>
+            ) : (
+              // Active File Showcase
+              <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-between">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 truncate leading-snug">{file.name}</p>
+                    <p className="text-[10px] text-slate-400 font-mono">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                  </div>
+                </div>
+                <button
+                  onClick={removeFile}
+                  className="p-1 text-slate-400 hover:text-red-500 hover:bg-slate-100 rounded-lg cursor-pointer transition-all"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Custom AI Prompt Focus */}
+            <div className="space-y-1.5">
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1 font-mono">
+                Optional custom focus rules
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. 'Summarize chapters 2 and 3 in detail', 'Explain formulas like I am a beginner', 'Highlight potential exam topics', 'Keep explanations in bullet points'"
+                value={customPrompt}
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-xs focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 outline-none font-semibold text-slate-800 resize-none"
+              />
+            </div>
+
+            {/* Error messaging */}
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-100 rounded-xl flex items-start gap-2 text-red-700">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span className="text-[10px] font-bold leading-relaxed">{error}</span>
+              </div>
+            )}
+
+            {/* Trigger Button */}
+            <button
+              onClick={handleAnalyze}
+              disabled={!file || loading}
+              className={`w-full py-3 rounded-xl cursor-pointer text-xs font-bold text-white shadow-xs transition-all flex items-center justify-center gap-2 ${
+                !file || loading 
+                  ? "bg-slate-200 cursor-not-allowed text-slate-400" 
+                  : "bg-indigo-600 hover:bg-indigo-700 shadow-sm"
+              }`}
+            >
+              {loading ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Gemini is digesting document...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 fill-current" />
+                  Start AI Document Analysis
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Quick instructions / tips */}
+          <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-xs space-y-3">
+            <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-widest font-mono block pl-0.5">
+              Pro-Study Guidelines
+            </span>
+            <div className="space-y-2.5">
+              {[
+                { title: "Multimodal Analysis", desc: "Upload PDFs, PowerPoint slides, Word docs, handwritten notes, or textbook snapshots directly." },
+                { title: "Downloadable Results", desc: "Instantly compile the short, detailed, conceptual breakdown, dates, and formulas to a single text file." },
+                { title: "Flipped Interactive Cards", desc: "Definitions are extracted into interactive flashcards to immediately quiz your understanding of definitions." }
+              ].map((tip, idx) => (
+                <div key={idx} className="flex gap-2.5">
+                  <div className="w-5 h-5 rounded-full bg-slate-50 text-slate-500 border border-slate-100 text-[10px] font-mono flex items-center justify-center shrink-0 mt-0.5 font-bold">
+                    {idx + 1}
+                  </div>
+                  <div>
+                    <h4 className="text-[11px] font-bold text-slate-800 leading-tight">{tip.title}</h4>
+                    <p className="text-[10px] text-slate-400 mt-0.5 leading-normal">{tip.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right column: Results showcase (7 cols) */}
+        <div className="xl:col-span-7">
+          
+          {/* Default state when nothing analyzed */}
+          <AnimatePresence mode="wait">
+            {!loading && !result && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="bg-white border border-slate-100 rounded-3xl p-12 shadow-xs text-center flex flex-col items-center justify-center h-full min-h-[400px] space-y-4"
+              >
+                <div className="p-4 bg-indigo-50/50 rounded-full border border-indigo-100/20 text-indigo-500">
+                  <FileText className="w-8 h-8 animate-pulse" />
+                </div>
+                <div className="space-y-1.5 max-w-sm">
+                  <h3 className="text-sm font-black text-slate-800">Waiting for Document</h3>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Once you upload and start analysis on a document, the parsed summaries, bullet points, concepts, dates, formulas, and visual study flashcards will populate in this space.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+
+            {/* Loading placeholder skeleton */}
+            {loading && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="bg-white border border-slate-100 rounded-3xl p-8 shadow-xs h-full min-h-[400px] flex flex-col justify-between"
+              >
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between border-b border-slate-50 pb-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-6 h-6 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold text-[10px] animate-bounce">
+                        AI
+                      </div>
+                      <div className="h-4 bg-slate-100 rounded-md w-48 animate-pulse" />
+                    </div>
+                    <div className="h-4 bg-slate-100 rounded-md w-24 animate-pulse" />
+                  </div>
+
+                  {/* Simulated analysis items */}
+                  <div className="space-y-4.5">
+                    <div className="h-3 bg-slate-100 rounded-md w-full animate-pulse" />
+                    <div className="h-3 bg-slate-100 rounded-md w-[92%] animate-pulse" style={{ animationDelay: '150ms' }} />
+                    <div className="h-3 bg-slate-100 rounded-md w-[85%] animate-pulse" style={{ animationDelay: '300ms' }} />
+                    <div className="h-3 bg-slate-100 rounded-md w-[78%] animate-pulse" style={{ animationDelay: '450ms' }} />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4 pt-6">
+                    <div className="h-20 bg-slate-50/50 border border-slate-100 rounded-2xl animate-pulse" />
+                    <div className="h-20 bg-slate-50/50 border border-slate-100 rounded-2xl animate-pulse" style={{ animationDelay: '150ms' }} />
+                  </div>
+                </div>
+
+                <div className="pt-6 border-t border-slate-50 flex flex-col items-center justify-center gap-1.5 text-slate-400">
+                  <span className="text-[10px] font-mono tracking-widest font-extrabold text-indigo-600 animate-pulse">
+                    GEMINI ENGINE IS COMPILING SCHOLAR NOTES...
+                  </span>
+                  <p className="text-[9px]">Extracting vocabulary, analyzing text content, identifying dates, and verifying formulas</p>
+                </div>
+              </motion.div>
+            )}
+
+            {/* Finished analyzed output */}
+            {result && (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-white border border-slate-100 rounded-3xl p-6 shadow-xs space-y-6 text-left"
+              >
+                {/* Result header & download actions */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 gap-4">
+                  <div className="flex items-center gap-2">
+                    <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
+                      <CheckCircle className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest font-mono block">
+                        ANALYSIS READY
+                      </span>
+                      <h3 className="text-xs font-black text-slate-800 line-clamp-1">
+                        {file?.name}
+                      </h3>
+                    </div>
+                  </div>
+
+                  {/* Download summary button */}
+                  <button
+                    onClick={handleDownload}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 border border-indigo-100/50 text-indigo-600 rounded-xl text-xs font-black hover:bg-indigo-100/30 cursor-pointer transition-all shrink-0 self-start sm:self-auto"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    Download Summary
+                  </button>
+                </div>
+
+                {/* Tab switcher */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1.5 rounded-2xl overflow-x-auto scrollbar-none max-w-full">
+                  {[
+                    { id: "short", label: "Short Summary" },
+                    { id: "detailed", label: "Detailed Summary" },
+                    { id: "bullets", label: "Takeaways" },
+                    { id: "concepts", label: "Concepts" },
+                    { id: "dates", label: "Dates" },
+                    { id: "formulas", label: "Formulas" },
+                    { id: "definitions", label: "Definitions" }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => {
+                        setActiveSubTab(tab.id as any);
+                        setRevealedDefinitions({});
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+                        activeSubTab === tab.id
+                          ? "bg-white text-indigo-600 shadow-xs border border-slate-200/20 font-black"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Sub-tab viewport panels */}
+                <div className="min-h-[350px] pt-2">
+                  
+                  {/* Short Summary Tab */}
+                  {activeSubTab === "short" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-4"
+                    >
+                      <div className="p-5 bg-gradient-to-r from-indigo-50/30 to-slate-50 border border-indigo-100/40 rounded-2xl relative overflow-hidden">
+                        <div className="absolute right-0 bottom-0 text-indigo-500/5 translate-x-4 translate-y-4 font-mono font-black text-8xl pointer-events-none select-none">
+                          KEY
+                        </div>
+                        <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 mb-2 block">
+                          Core Short Summary
+                        </h4>
+                        <p className="text-sm text-slate-800 leading-relaxed font-bold">
+                          "{result.shortSummary}"
+                        </p>
+                      </div>
+
+                      <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-between">
+                        <div>
+                          <p className="text-[11px] font-bold text-slate-800">Need the full document summary?</p>
+                          <p className="text-[10px] text-slate-400">Navigate to the "Detailed Summary" tab to view a deep analytical breakdown.</p>
+                        </div>
+                        <button 
+                          onClick={() => setActiveSubTab("detailed")}
+                          className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                        >
+                          View Detailed &rarr;
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Detailed Summary Tab */}
+                  {activeSubTab === "detailed" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-4"
+                    >
+                      <div className="p-5 bg-slate-50/50 border border-slate-100 rounded-2xl">
+                        <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 mb-2.5 block">
+                          Detailed Document Summary
+                        </h4>
+                        <p className="text-xs text-slate-700 leading-relaxed font-semibold whitespace-pre-line">
+                          {result.detailedSummary}
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Bullet Points Tab */}
+                  {activeSubTab === "bullets" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-4"
+                    >
+                      <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 mb-1 block">
+                        High-Yield Study Takeaways
+                      </h4>
+
+                      {(!result.bulletPoints || result.bulletPoints.length === 0) ? (
+                        <p className="text-xs text-slate-400 italic">No key takeaways identified in this document.</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {result.bulletPoints.map((bp, idx) => (
+                            <div key={idx} className="flex gap-3 p-3 bg-slate-50/30 border border-slate-100/50 rounded-xl hover:bg-slate-50 transition-all">
+                              <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <ListChecks className="w-3.5 h-3.5" />
+                              </div>
+                              <p className="text-xs font-semibold text-slate-700 leading-relaxed pt-0.5">
+                                {bp}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {/* Key Concepts Tab */}
+                  {activeSubTab === "concepts" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-3"
+                    >
+                      <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 mb-2 block">
+                        Important Concepts & Core Ideas
+                      </h4>
+
+                      {(!result.keyConcepts || result.keyConcepts.length === 0) ? (
+                        <p className="text-xs text-slate-400 italic">No key concepts identified in this document scan.</p>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-3">
+                          {result.keyConcepts.map((item, idx) => (
+                            <div key={idx} className="p-4 border border-slate-100 hover:border-indigo-100 rounded-2xl transition-all">
+                              <div className="flex items-center gap-2 mb-1.5">
+                                <span className="text-[10px] font-bold font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                                  Concept {idx + 1}
+                                </span>
+                                <h5 className="text-xs font-black text-slate-900">{item.concept}</h5>
+                              </div>
+                              <p className="text-xs text-slate-600 leading-relaxed pl-1.5">{item.description}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {/* Important Dates Tab */}
+                  {activeSubTab === "dates" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-4"
+                    >
+                      <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 block">
+                        Important Chronological Dates & Milestones
+                      </h4>
+
+                      {(!result.importantDates || result.importantDates.length === 0) ? (
+                        <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-2xl">
+                          <Calendar className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+                          <p className="text-xs text-slate-400 italic">No chronological dates or timeline items found in this material.</p>
+                        </div>
+                      ) : (
+                        <div className="relative border-l border-indigo-100 pl-4 ml-2.5 space-y-4">
+                          {result.importantDates.map((item, idx) => (
+                            <div key={idx} className="relative group">
+                              {/* Circle pin indicator */}
+                              <div className="absolute -left-[21.5px] top-1 w-3 h-3 rounded-full border-2 border-indigo-600 bg-white group-hover:bg-indigo-600 transition-all" />
+                              <div className="p-3.5 bg-slate-50 border border-slate-100/50 rounded-xl hover:border-indigo-100 transition-all">
+                                <span className="text-[10px] font-black font-mono text-indigo-600 uppercase tracking-widest">
+                                  {item.date}
+                                </span>
+                                <p className="text-xs text-slate-700 font-semibold mt-1">
+                                  {item.event}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {/* Important Formulas Tab */}
+                  {activeSubTab === "formulas" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-3"
+                    >
+                      <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 mb-2 block">
+                        Extracted Mathematical & Technical Formulas
+                      </h4>
+
+                      {(!result.importantFormulas || result.importantFormulas.length === 0) ? (
+                        <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-2xl">
+                          <Compass className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+                          <p className="text-xs text-slate-400 italic">No mathematical or technical formulas detected in this scan.</p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-3">
+                          {result.importantFormulas.map((item, idx) => (
+                            <div key={idx} className="p-4 bg-slate-950 border border-slate-800 rounded-2xl relative overflow-hidden">
+                              <div className="absolute right-0 top-0 bg-slate-800 px-2.5 py-1 rounded-bl-xl text-[9px] font-mono text-slate-400 uppercase tracking-wider">
+                                Equation {idx + 1}
+                              </div>
+                              <p className="text-sm font-black text-emerald-400 font-mono tracking-tight pt-1 mb-2">
+                                {item.formula}
+                              </p>
+                              <p className="text-[11px] text-slate-300 leading-relaxed font-sans border-t border-slate-800 pt-2 mt-2">
+                                {item.explanation}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {/* Definitions Flashcards Tab */}
+                  {activeSubTab === "definitions" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="space-y-4"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <div>
+                          <h4 className="text-[10px] font-extrabold font-mono uppercase tracking-widest text-indigo-600 block">
+                            Indexed Academic Definitions & Terminology
+                          </h4>
+                          <span className="text-[9px] text-slate-400 block mt-0.5">Click any term below to reveal its complete definition</span>
+                        </div>
+                      </div>
+
+                      {(!result.importantDefinitions || result.importantDefinitions.length === 0) ? (
+                        <p className="text-xs text-slate-400 italic">No key vocabulary definitions detected.</p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {result.importantDefinitions.map((item, idx) => {
+                            const isRevealed = !!revealedDefinitions[idx];
+                            return (
+                              <button
+                                key={idx}
+                                onClick={() => toggleFlashcard(idx)}
+                                className={`p-4 text-left border rounded-2xl h-28 cursor-pointer flex flex-col justify-between transition-all select-none ${
+                                  isRevealed
+                                    ? "bg-slate-900 border-slate-800 text-white"
+                                    : "bg-white border-slate-100 hover:border-indigo-100 hover:shadow-2xs text-slate-800"
+                                }`}
+                              >
+                                <span className={`text-[9px] font-mono uppercase tracking-wider ${
+                                  isRevealed ? "text-slate-400" : "text-indigo-600"
+                                }`}>
+                                  {isRevealed ? "DEFINITION EXPLAINED" : "VOCABULARY TERM"}
+                                </span>
+
+                                <div className="my-1.5 overflow-y-auto max-h-16 scrollbar-none">
+                                  {isRevealed ? (
+                                    <p className="text-[11px] leading-relaxed font-medium">{item.definition}</p>
+                                  ) : (
+                                    <h5 className="text-xs font-black">{item.term}</h5>
+                                  )}
+                                </div>
+
+                                <span className="text-[8px] font-mono opacity-50 block text-right mt-1 w-full">
+                                  {isRevealed ? "Click to see term" : "Click to reveal definition"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                </div>
+
+                {/* Footer action to redirect learning path */}
+                <div className="pt-4 border-t border-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-400">
+                  <span className="text-[9px] font-bold uppercase tracking-wide leading-none">
+                    * logged 5 study minutes to your profile metrics automatically!
+                  </span>
+                </div>
+
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+        </div>
+
+      </div>
+
+    </div>
+  );
+}
